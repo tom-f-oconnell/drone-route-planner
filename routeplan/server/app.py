@@ -47,8 +47,8 @@ GROUPS = {  # where each setting goes on the form. One that is added to the plan
     "The search": ("cell", "room"),
 }
 # seconds that each stage takes, as (at least, and for each kilometre between the two ends), until this server has plans of its own to go by.
-# From 2 and 3 km plans round Chilao, California, on four cores, and the 35 km example taking six to nine minutes. The first plan of a place also has to fetch them
-GUESS = {1: (40, 0.5), 2: (2, 0.3), 3: (60, 0), 4: (6, 1.5), 5: (1, 1), 6: (3, 2), 7: (3, 2), 8: (10, 6), 9: (2, 0.5)}
+# From a 2 km and a 19 km plan in the San Gabriel Mountains, California, on four cores with their laser scans already fetched. The first plan of a place also has to fetch them
+GUESS = {1: (40, 0.5), 2: (2, 0.1), 3: (65, 0), 4: (5, 2.4), 5: (1, 2.3), 6: (3, 3), 7: (3, 0.6), 8: (10, 14.5), 9: (1, 0.1)}
 
 
 def settings() -> list[dict]:

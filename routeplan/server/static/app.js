@@ -231,19 +231,23 @@ function profile(plan) {
   $('under').hidden = false;
   map.invalidateSize();
   const W = Math.max(400, svg.clientWidth), H = 150, left = 50, right = 8, up = 8, down = 20, end = P.s[P.s.length - 1];
-  const lo = Math.floor(Math.min(...P.g) / 100) * 100, hi = Math.ceil(Math.max(...P.z, ...P.g.map(g => g + L_.highest)) / 100) * 100;
+  const over = kept('routeplan.profile') === 'ground';  // heights above the ground, in place of above the sea
+  $('over').value = over ? 'ground' : 'sea';
+  const G = over ? P.g.map(() => 0) : P.g, Z = over ? P.z.map((v, i) => v - P.g[i]) : P.z, T = over ? P.t.map((v, i) => v == null ? null : Math.max(0, v - P.g[i])) : P.t;
+  const lo = over ? 0 : Math.floor(Math.min(...G) / 100) * 100, hi = over ? Math.max(150, Math.ceil((Math.max(...Z) + 5) / 50) * 50) : Math.ceil(Math.max(...Z, ...G.map(g => g + L_.highest)) / 100) * 100;
   const x = s => left + (W - left - right) * s / end, y = v => H - down - (H - up - down) * (v - lo) / (hi - lo);
   const path = (vals, skip) => { let d = '', pen = false; vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(P.s[i]).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; }); return d; };
-  const step = [50, 100, 200, 500, 1000].find(s => (hi - lo) / s <= 5) || 1000;
+  const step = [25, 50, 100, 200, 500, 1000].find(s => (hi - lo) / s <= 5) || 1000;
   let g = '';
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) g += `<path class="grid" d="M${left} ${y(v)}H${W - right}"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString()} m</text>`;
   const km = end / 1000, each = [1, 2, 5, 10, 20, 50, 100].find(s => km / s <= 10) || 100;
   for (let k = 0; k <= km; k += each) g += `<text x="${x(k * 1000)}" y="${H - 5}" text-anchor="middle">${k}${k ? '' : ' km'}</text>`;
-  const band = path(P.g.map(v => v + L_.highest)) + P.s.map((s, i) => `L${x(s).toFixed(1)} ${y(P.g[i] + L_.lowest).toFixed(1)}`).reverse().join('') + 'Z';
-  const stood = plan.restrictions.filter(r => r.rule === 'above' && r.km != null && r.room != null).map(r => { const i = nearest(P.s, r.km * 1000), top = P.z[i] - r.room; return `<path class="stood" d="M${x(r.km * 1000).toFixed(1)} ${y(P.g[i]).toFixed(1)}V${y(top).toFixed(1)}m-4 0h8"><title>${esc(r.kind_name)}</title></path>`; }).join('');
+  const band = path(G.map(v => v + L_.highest)) + P.s.map((s, i) => `L${x(s).toFixed(1)} ${y(G[i] + L_.lowest).toFixed(1)}`).reverse().join('') + 'Z';
+  const law = over ? `<path class="law" d="M${left} ${y(L_.legal)}H${W - right}"/><text x="${W - right - 4}" y="${y(L_.legal) - 4}" text-anchor="end">400 ft</text>` : '';
+  const stood = plan.restrictions.filter(r => r.rule === 'above' && r.km != null && r.room != null).map(r => { const i = nearest(P.s, r.km * 1000), top = Z[i] - r.room; return `<path class="stood" d="M${x(r.km * 1000).toFixed(1)} ${y(G[i]).toFixed(1)}V${y(Math.max(top, G[i])).toFixed(1)}m-4 0h8"><title>${esc(r.kind_name)}</title></path>`; }).join('');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.innerHTML = `${g}<path class="band" d="${band}"/><path class="soil" d="${path(P.g)}L${x(end)} ${y(lo)}L${left} ${y(lo)}Z"/><path class="saw" d="${path(P.t)}"/>${stood}<path class="flown" d="${path(P.z)}"/><path class="hair"/>`;
-  const was = `Heights along the way, above the sea. The pale band is ${Math.round(L_.lowest)} to ${Math.round(L_.highest)} m above the ground${P.t.some(v => v != null) ? `, and the thin line the highest thing a laser scan saw within ${Math.round(L_.beside)} m` : ''}. Move over it to follow the route on the map.`;
+  svg.innerHTML = `${g}<path class="band" d="${band}"/>${over ? '' : `<path class="soil" d="${path(G)}L${x(end)} ${y(lo)}L${left} ${y(lo)}Z"/>`}${law}<path class="saw" d="${path(T)}"/>${stood}<path class="flown" d="${path(Z)}"/><path class="hair"/>`;
+  const was = `Heights along the way. The pale band is ${Math.round(L_.lowest)} to ${Math.round(L_.highest)} m above the ground${P.t.some(v => v != null) ? `, and the thin line the highest thing a laser scan saw within ${Math.round(L_.beside)} m` : ''}. Move over it to follow the route on the map.`;
   $('say').textContent = was;
   svg.onpointermove = e => {
     const b = svg.getBoundingClientRect(), s = ((e.clientX - b.left) / b.width * W - left) / (W - left - right) * end;
@@ -257,6 +261,7 @@ function profile(plan) {
 }
 const nearest = (arr, v) => { let i = 0, j = arr.length - 1; while (j - i > 1) { const m = (i + j) >> 1; arr[m] < v ? i = m : j = m; } return v - arr[i] < arr[j] - v ? i : j; };
 window.addEventListener('resize', () => { if (now.plan) profile(now.plan); });
+$('over').onchange = () => { keep('routeplan.profile', $('over').value); if (now.plan) profile(now.plan); };
 
 // ---- which plan, and watching one that is being made
 let plans = [], timer = null, draftsDrawn = '';

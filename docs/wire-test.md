@@ -1,0 +1,72 @@
+# How far the wire finder can be trusted
+
+Tested December 30, 2026 with `python -m study.wire_test` ([rows](../study/results/wire_test_2026-12-30.jsonl)). At 15 regions across the
+country it took power lines that maps already have and asked whether the finder sees them in a 500 m square of the laser scan. In 8
+wilderness squares, where there should be no wires, it counted what the finder reported. "Density" is points to the square metre as the
+finder reads a scan (about 1.6 m apart), which is well under the scan's full density.
+
+## Lines that maps have: does it see them?
+
+| Region | Density | Mapped line | Share of its length seen |
+|---|---|---|---|
+| Chilao, California | 7.5 | small line, 176 m | 100% |
+| Asheville, North Carolina | 6.3 | two high-voltage lines, 600 m each | 100%, 100% |
+| Ely, Minnesota (two squares) | 5.7 | 46 kV and 115 kV | 100% in both squares |
+| | | small line, 500 m | **51% and 20%** |
+| Boulder, Colorado | 2.1, too sparse | two 115 kV lines | not searched. With the limit off: 25% (49% counting doubtful) |
+| Stowe, Vermont | 2.7, too sparse | small line | not searched. With the limit off: 100% |
+| Leavenworth, Washington | 1.9, too sparse | small line | not searched. With the limit off: 15% (27%) |
+| Moab, Utah | 1.6, too sparse | four high-voltage lines | not searched. With the limit off: two seen whole, two not at all |
+| Lawrence, Kansas | 1.1, too sparse | three high-voltage lines | not searched. With the limit off: 100% |
+| Bend, Oregon; Santa Fe, New Mexico | no scan read there | | |
+| Flagstaff, Austin, Ocala, Bozeman | | no mapped line within 1.5 km of the place tried | |
+| Poconos, Pennsylvania | | | stopped after 4 minutes |
+
+- **Big lines on a dense enough scan: 6 of 6 seen whole.** Small lines: one whole, one mostly missed. Two small lines is far too few to
+  put a rate on, and the one missed may be among trees, or drawn in the wrong place on the map.
+- **Under 4 points to the square metre it is a coin toss**, which is why it stands down there. With the limit off it also reported 0.3 to
+  3.4 km of "sure" wires per square that no map has, most of which can't be real.
+- **Half the places tried have no usable scan**: five too sparse and two with none, of fourteen where a scan was asked for.
+  The worked example in California is the good case, not the usual one.
+
+## Where there should be nothing: what does it report?
+
+| Wilderness square (0.25 km²) | Density | "Sure" wires reported | Doubtful |
+|---|---|---|---|
+| Linville Gorge, North Carolina | 16.2 | none | none |
+| Kachina Peaks, Arizona | 8.9 | none | none |
+| San Gabriel, California | 7.5 | none | none |
+| Alpine Lakes, Washington | 11.3 | **2 lines, 261 m** | 4, 218 m |
+| Breadloaf, Vermont | 5.4 | **1 line, 656 m** | 1, 80 m |
+| Boundary Waters, Minnesota | 5.9 | **2 lines, 152 m** | 3, 113 m |
+| Indian Peaks, Colorado | 1.4, too sparse | not searched (none with the limit off) | |
+| Three Sisters, Oregon | no scan read there | | |
+
+So in three of six dense squares it called something a wire that almost certainly isn't one (nobody has looked at what: treetops in a
+row, a shoreline, a cliff edge). A false wire only costs height. But it means a line that the finder names is not proof of a wire outside
+the area it was tuned on.
+
+## What this doesn't test
+
+- **Whether the scan hit a wire at all.** The route's real protection is staying over everything the scan saw, named or not. If no pulse
+  hit a thin wire, neither that rule nor the finder knows of it. No scan read here had wire-labelled points (class 14) to check against.
+- **Wires that no map has**, which is what the finder is for. The only truth for those is still 12 lines looked at by eye near Chilao.
+- Reading sparse scans at a finer level, which might lift some of them over the limit. Not tried.
+
+## Where there is no usable scan
+
+`python -m study.strings route.csv` works out a bound that needs no scan and no visit. A wire hangs below the straight line between the
+tops of its two supports. So if no span is longer than L and no support taller than H, a wire over any place is below the highest such
+line over it, taken over all pairs of ground points within L of each other. On flat ground that is H. Over a canyon it is H above the
+line from rim to rim. For the 34.6 km worked example (steep mountains, flown 70 to 123 m over the ground):
+
+| Spans up to | Supports up to | A wire could be this high over the ground: middle place, one in twenty, most | Route within 10 m of that | Clearing it everywhere would be over 400 ft for |
+|---|---|---|---|---|
+| 300 m | 15 m | 38 m, 73 m, 116 m | 0 km | 0 km |
+| 500 m | 20 m | 60 m, 113 m, 158 m | 4.6 km | 1.4 km |
+| 800 m | 25 m | 90 m, 185 m, 228 m | 15.9 km | 10.9 km |
+| 800 m | 40 m | 105 m, 200 m, 243 m | 22.6 km | 15.0 km |
+| 1,600 m | 61 m | 173 m, 326 m, 396 m | 34.4 km | 29.8 km |
+
+So a route can be made provably clear of every local line (wooden poles, spans to 300 m) from terrain alone, even here. It can't be made
+clear of every possible long span in mountains: that has to come from maps of the big lines. This bound is not in the planner yet.

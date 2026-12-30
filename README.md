@@ -54,9 +54,10 @@ Anything given on the command line wins over the file.
 - **Power lines that no map has.** Maps are fairly complete for transmission lines and poor for the small lines to houses, camps and wells.
   Where a laser scan covers the route, the route keeps its room over everything the scan saw, mapped or not, so an unmapped wire that the
   scan hit is still cleared. Scans miss thin wires, and anything built since.
-- **The wire finder is tested in one area.** It names wires in the scan that are on no map. It was checked by eye on 12 lines in the San Gabriel
-  Mountains, on a scan with about 39 points to the square metre. On a town in Tennessee with 2 to 3 points to the square metre it reported
-  kilometres of wires that weren't there, so it now stands down under 4 points to the square metre and says so. Between those two it is untested.
+- **The wire finder is only partly tested** ([docs/wire-test.md](docs/wire-test.md)). On scans dense enough for it, it saw 6 of 6 mapped big
+  lines whole and one of two small lines. In three of six wilderness squares it reported wires that almost certainly aren't there. Under
+  4 points to the square metre, as it reads a scan, it is a coin toss, so it stands down and says so. Half the places tried across the
+  country had no usable scan.
 - **Without a scan**, every mapped line is taken as high as a line of its kind could be, and trees and unmapped wires aren't known at all.
 - **Wind** is one number from any side, and the wind over ridges can be stronger than it. Turbulence isn't modelled.
 - **Time and memory.** The 35 km worked example takes 4 to 9 minutes and up to 11 GB. Much longer routes need a coarser `--cell` or more memory.

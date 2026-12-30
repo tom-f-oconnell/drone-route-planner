@@ -614,7 +614,7 @@ def _strung(name: str, area, flat, into: Strung, get, voxel: float, say) -> None
             ground, count = kind == GROUND, 0
             inside = int(shapely.contains_xy(part, x, y).sum())
             into.points += inside
-            if inside < SPARSE * part.area:  # too few to tell a wire from roofs and treetops in a row: a search of a town at 2 to the
+            if inside < SPARSE * part.area and part.area >= 50_000:  # slivers at the edge of what was asked for are searched anyway  # too few to tell a wire from roofs and treetops in a row: a search of a town at 2 to the
                 into.thin += part.area  # square metre came back with 10 km of "wires" in a circle of 300 m, after minutes
                 continue
             for south in np.arange(bs, min(bs + block, n), TILE):

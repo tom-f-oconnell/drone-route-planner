@@ -990,3 +990,21 @@ def test_wires_that_a_scan_saw_and_no_map_has_are_listed_and_flown_over_and_a_do
     h = page("T", p, way, free, [over_66, seen], {}, ([], []), datetime.now(timezone.utc))
     assert "Wires on no map" in h and "2 lines of wires were found, 1.4 km in all, and one of them is on no map" in h
     assert "One more row of points could be a single wire" in h and "40 m long, 15 to 15 m over the ground, 4.6 km along" in h
+
+
+def canyon(lat, lng):
+    """A canyon 100 m deep and 200 m from rim to rim, running north and south through the middle of the box."""
+    return 500.0 + np.minimum(np.abs(np.asarray(lng) + 118.1) * 111_320.0 * math.cos(math.radians(34.15)), 100.0) + 0 * np.asarray(lat)
+
+
+def test_where_no_scan_has_looked_it_stays_over_every_wire_that_could_hang_there():
+    p = Planner(around([A, B]), canyon, [], Limits(span=300.0, pole=15.0), cell=25.0, cells=10**7)
+    mid, rim = p._cell(*p.flat.to(-118.1, 34.15)), p._cell(*p.flat.to(-118.09, 34.15))
+    assert abs(p.strings[rim] - 615) < 1  # on the flat, as high as a pole
+    assert 612 < p.strings[mid] < 616 and p.ground[mid] < 515  # over the canyon, as high as a pole over the line from rim to rim
+    x, y = (np.atleast_1d(v) for v in p.flat.to(-118.1, 34.15))
+    assert p.unseen(x, y).all() and abs(p.floor(x, y)[0] - (p.strings[mid] + p.limits.wires)) < 0.01
+    short = Planner(p.box, canyon, [], Limits(span=100.0, pole=15.0), cell=25.0, cells=10**7)
+    assert short.strings[mid] < 580  # a span of 100 m doesn't reach from rim to rim
+    off = Planner(p.box, canyon, [], Limits(span=0.0), cell=25.0, cells=10**7)
+    assert off.strings is None and not off.unseen(x, y).any() and off.floor(x, y)[0] == -np.inf

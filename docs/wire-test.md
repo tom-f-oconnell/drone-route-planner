@@ -69,4 +69,24 @@ line from rim to rim. For the 34.6 km worked example (steep mountains, flown 70 
 | 1,600 m | 61 m | 173 m, 326 m, 396 m | 34.4 km | 29.8 km |
 
 So a route can be made provably clear of every local line (wooden poles, spans to 300 m) from terrain alone, even here. It can't be made
-clear of every possible long span in mountains: that has to come from maps of the big lines. This bound is not in the planner yet.
+clear of every possible long span in mountains: that has to come from maps of the big lines.
+
+**This is in the planner since December 30, 2026**: wherever no scan has looked, the route stays `--over-wires` above this bound, with
+`--longest-span` (300 m) and `--tallest-pole` (15 m) as settings, and 0 for the span turns it off. On the Tennessee test route, 2.0 km of 9.3 km
+had no scan: there the bound is 28 m over the ground at the middle place and 38 m at the most. With no scans at all it is 31 m and 63 m.
+The worked example, which scans cover whole, comes out the same to the byte.
+
+## Reading sparse scans more finely
+
+Five squares that the finder read at under 4 points to the square metre were read again at half and a quarter of the spacing. The points
+are there: 5.8 to 38 to the square metre at four of them (Boulder 33, Leavenworth 38, Moab 13, Stowe 5.8), and 2.2 at Lawrence. But the finder
+did no better on them: the same lines at Stowe, Moab and Lawrence, and at Boulder and Leavenworth it saw none of the mapped line where the
+coarser read had seen 15 to 25%. Its thresholds were set for points 1.6 m apart. So it still reads at 1.6 m and stands down under 4 points,
+and making it work on finer reads is open. One thing this did settle: "too sparse" above mostly means sparse as read, not a poor scan.
+
+## The two ends
+
+The route starts and stops 30 to 90 m over each end, and the aircraft goes straight up and down below that. The planner now says, for each
+end, the tallest thing a scan saw within 30 m of it, or that no scan has looked and how high a wire on no map could hang there. It doesn't
+yet use roads and buildings, which is where service lines run: the open map of those (Overture) can only be read by first fetching about
+600 MB of file indexes, against 50 MB for power lines. A lighter source is wanted.

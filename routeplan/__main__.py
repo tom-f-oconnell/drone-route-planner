@@ -132,6 +132,8 @@ def main() -> int:
     ap.add_argument("--beside", type=float, default=d.beside, help="metres to each side of the route that have to be clear (%(default)g)")
     ap.add_argument("--over-wires", type=float, default=d.wires, help="metres above the wires of a power line under 100 kV, and above towers and masts (%(default)g)")
     ap.add_argument("--over-high", type=float, default=d.high, help="metres above the wires of a high-voltage line (%(default)g)")
+    ap.add_argument("--longest-span", type=float, default=d.span, help="metres: where no laser scan has looked, the route stays --over-wires above the highest that a wire on no map could hang, taking no such wire to span further than this between its supports (%(default)g), nor from supports taller than --tallest-pole. On flat ground that is the pole's height, and over a canyon the pole's height above the line from rim to rim. Lines with longer spans are the big ones, which the maps have. 0: no such rule")
+    ap.add_argument("--tallest-pole", type=float, default=d.pole, help="metres (%(default)g)")
     ap.add_argument("--find-wires", choices=("ends", "route", "no"), default="ends", help="search the laser scans for wires that no map has: within 600 m of the two ends (ends, the default), "
                     "along the whole route as well, which takes about 20 s for each square kilometre (route), or not at all (no)")
     ap.add_argument("--no-scan", action="store_true", help="don't read the laser scans: every power line is then taken as high as it could be, and trees aren't known")
@@ -169,7 +171,7 @@ def main() -> int:
     rate, sink = (a.rate, a.sink) if a.steepest is None else (a.steepest * a.airspeed, None)
     bank = a.bank if a.turn is None else math.degrees(math.atan(a.airspeed**2 / (G * a.turn))) if a.turn > 0 else 90.0
     limits = Limits(lowest=a.lowest, highest=a.highest, clear=a.clear, beside=a.beside, margin=a.margin, wires=a.over_wires, high=a.over_high, arrive=tuple(a.arrive),
-                    airspeed=a.airspeed, bank=bank, rate=rate, sink=sink, straight=a.straight, wind=max(0.0, a.wind), lag=max(0.0, a.lag), hang=max(0.0, a.hang), rather=a.rather, delay=max(0.0, a.delay))
+                    airspeed=a.airspeed, bank=bank, rate=rate, sink=sink, straight=a.straight, wind=max(0.0, a.wind), lag=max(0.0, a.lag), hang=max(0.0, a.hang), rather=a.rather, delay=max(0.0, a.delay), span=max(0.0, a.longest_span), pole=max(0.0, a.tallest_pole))
     limits = replace(limits, steepest=limits.flyable(0)[0], turn=limits.flyable(limits.wind)[1])  # what it holds in still air, and turns for the wind
     p = Planner(box, Ground(box), found, limits, frozenset(a.allow), cell=a.cell)
     scanned = not a.no_scan
@@ -243,6 +245,22 @@ def main() -> int:
         print(f"Laser scans looked at {under['looked'] * 100:.0f}% of the route. The least room over anything they saw is {under['room']:.0f} m, {under['km']:.1f} km along.")
     elif not a.no_scan:
         print("NO LASER SCAN covers this route: power lines are taken as high as they could be, and trees aren't known")
+    blind = p.unseen(way.at[:, 0], way.at[:, 1])
+    if blind.any():
+        step, over = np.gradient(way.s), p.strings[p._cell(way.at[:, 0], way.at[:, 1])] - way.ground
+        print(f"No laser scan has looked at {far(float(step[blind].sum()))} of the route. There it stays {L.wires:g} m over the highest that a wire on no map could hang, if none spans more than "
+              f"{L.span:g} m from supports of up to {L.pole:g} m: {np.median(over[blind]):.0f} m over the ground at the middle place, {over[blind].max():.0f} m at the most. Trees there aren't known.")
+    for name, k in zip(a.names, (0, -1)):
+        x, y = way.at[k, :1], way.at[k, 1:2]
+        if p.unseen(x, y)[0] or p.seen is None:
+            high = f"up to {float(p.strings[p._cell(x, y)][0] - way.ground[k]):.0f} m over it" if p.strings is not None else "at any height"
+            print(f"{name}: no laser scan has looked here, so nothing is known of what stands at it, and a wire on no map could hang {high}. The straight climb or descent below that isn't covered.")
+        else:
+            tall = p.seen.stands()
+            i, j, ok = p.seen._square(x, y)
+            r = max(1, round(30 / p.seen.res))
+            near = tall[max(0, i[0] - r):i[0] + r + 1, max(0, j[0] - r):j[0] + r + 1] if ok[0] else np.zeros((1, 1))
+            print(f"{name}: within 30 m of it the tallest thing that a laser scan saw stands {float(near.max()):.0f} m over the ground.")
     if p.sought is not None and p.sought.points:
         print(f"Searched {p.sought.looked.area / 1e6:.1f} km2 of the scans for wires ({'round the two ends and along the route' if a.find_wires == 'route' else 'round the two ends'}, "
               f"{p.sought.dense:.1f} points to the square metre): {len(p.lines)} lines of wires, {sum(line.length for line in p.lines) / 1000:.1f} km in all. "

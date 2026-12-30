@@ -58,7 +58,11 @@ Anything given on the command line wins over the file.
   lines whole and one of two small lines. In three of six wilderness squares it reported wires that almost certainly aren't there. Under
   4 points to the square metre, as it reads a scan, it is a coin toss, so it stands down and says so. Half the places tried across the
   country had no usable scan.
-- **Without a scan**, every mapped line is taken as high as a line of its kind could be, and trees and unmapped wires aren't known at all.
+- **Where no scan has looked**, every mapped line is taken as high as a line of its kind could be, and trees aren't known. For wires on no map the
+  route keeps its room over the highest that one could hang, from the terrain alone: no such wire is taken to span more than `--longest-span`
+  (300 m) between supports taller than `--tallest-pole` (15 m), so it is under the pole's height on flat ground and under the pole's height above
+  the rim-to-rim line over a canyon. That covers local lines. It does not cover a long span that no map has, nor the straight climb and
+  descent at the two ends below that height: the planner says what a scan saw within 30 m of each end, or that nothing is known there.
 - **Wind** is one number from any side, and the wind over ridges can be stronger than it. Turbulence isn't modelled.
 - **Time and memory.** The 35 km worked example takes 4 to 9 minutes and up to 11 GB. Much longer routes need a coarser `--cell` or more memory.
 

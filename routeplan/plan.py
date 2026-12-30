@@ -91,6 +91,10 @@ class Limits:
     climb: float = 8.0  # metres of level flight that a metre of climb costs: 24.5 kg at 60% efficiency, against 50 J a metre
     margin: float = 200.0  # metres to stay outside of every AVOID
     wires: float = 30.0  # metres above the highest that a power line's wires, or the top of a tall thing, could be
+    span: float = 300.0  # metres: where no laser scan has looked, no wire that isn't on a map is taken to span further than this between its supports,
+    pole: float = 15.0  # nor to hang from supports taller than this. A wire is under the straight line between the tops of its supports, so over any
+    # place it is under the highest such line over it, from any two places on the ground within `span` of each other: `pole` on flat ground, and
+    # `pole` above the line from rim to rim over a canyon. A way stays `wires` over that wherever no scan has looked. span 0: no such rule
     high: float = 45.0  # and above a high-voltage line's. The carrier ran up to 20 m under its line while climbing (docs/simulation.md)
 
     def flyable(self, wind: float) -> tuple[float, float]:
@@ -266,6 +270,7 @@ class Planner:
                 inside = shapely.contains_xy(g, self.X, self.Y)
                 self.price[inside] = np.maximum(self.price[inside], BY_WIRES)
         self.seen = self.rough = None
+        self.strings = self._strings()
         self.strung, self.sought = [], None  # the wires that a laser scan saw (scan.Strand), and where and how closely it was searched for them (scan.Strung)
         self.lines, self.doubts = [], []  # those wires as lines (scan.Line), mapped or not, and the rows of points that could be a wire or treetops, on no map
         self._wires()
@@ -332,6 +337,33 @@ class Planner:
         self.wtree = cKDTree(np.column_stack([self.wx, self.wy])) if len(self.wx) else None
         self.open = self.peak + L.clear
         self._floors()
+
+    def _strings(self) -> np.ndarray | None:
+        """For each cell, metres above the sea under which every wire hangs that spans no more than `span` between supports no
+        taller than `pole` (Limits.span). None where that isn't asked for."""
+        L = self.limits
+        if L.span <= 0:
+            return None
+        step = min(self.cell, max(30.0, L.span / 8))
+        d = np.arange(step, L.span + 1e-6, step)
+        best = self.peak.astype(np.float32).copy()
+        for turn in np.arange(12) * math.pi / 12:
+            east, north = math.sin(turn), math.cos(turn)
+            one = [self.height(self.X + a * east, self.Y + a * north).astype(np.float32) for a in d]
+            other = [self.height(self.X - a * east, self.Y - a * north).astype(np.float32) for a in d]
+            for i, a in enumerate(d):
+                for j, b in enumerate(d):
+                    if a + b <= L.span + 1e-6:
+                        np.maximum(best, (one[i] * b + other[j] * a) / (a + b), out=best)
+        return best + np.float32(L.pole)
+
+    def unseen(self, x, y) -> np.ndarray:
+        """Whether no laser scan has looked at each place, so that wires on no map are only bounded by `strings`."""
+        if self.strings is None:
+            return np.zeros(len(x), bool)
+        if self.seen is None:
+            return np.ones(len(x), bool)
+        return ~np.isfinite(self.surface.near(x, y, 2 * COARSE)[0])  # the coarse look leaves most squares of a scanned place empty: nothing looked at this near
 
     def _floors(self) -> None:
         # by more than `beside`, as a cell stands for all the places in it
@@ -402,6 +434,10 @@ class Planner:
         if self.seen is not None:  # and for whatever else a laser scan saw near it: as for the ground, within `beside` and no more
             top, _ = self.surface.near(x, y, self.limits.beside, square=slack > 0)
             out = np.maximum(out, top + self.limits.clear)
+        if self.strings is not None:  # and where no scan has looked: over every wire that could hang there
+            blind = self.unseen(x, y)
+            if blind.any():
+                out[blind] = np.maximum(out[blind], self.strings[self._cell(np.asarray(x)[blind], np.asarray(y)[blind])] + self.limits.wires)
         return out
 
     def rooms(self, w: Way) -> dict[int, tuple[float, int, float]]:

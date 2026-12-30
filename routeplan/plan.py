@@ -92,9 +92,12 @@ class Limits:
     margin: float = 200.0  # metres to stay outside of every AVOID
     wires: float = 30.0  # metres above the highest that a power line's wires, or the top of a tall thing, could be
     span: float = 300.0  # metres: where no laser scan has looked, no wire that isn't on a map is taken to span further than this between its supports,
-    pole: float = 15.0  # nor to hang from supports taller than this. A wire is under the straight line between the tops of its supports, so over any
+    pole: float = 37.0  # nor to hang from supports taller than this: 120 ft, about the tallest that local lines' poles are. A wire is under the straight line between the tops of its supports, so over any
     # place it is under the highest such line over it, from any two places on the ground within `span` of each other: `pole` on flat ground, and
     # `pole` above the line from rim to rim over a canyon. A way stays `wires` over that wherever no scan has looked. span 0: no such rule
+    structures: bool = False  # count the law's room over structures (14 CFR 107.51(b)): within 400 ft of one, up to 400 ft over its top. Only for poles,
+    # towers and masts that a map has and a laser scan saw standing there (`Planner.supports`). A way isn't sought differently for it: its
+    # heights may use that room, and what is over 400 ft above the ground is counted against the higher limit there
     high: float = 45.0  # and above a high-voltage line's. The carrier ran up to 20 m under its line while climbing (docs/simulation.md)
 
     def flyable(self, wind: float) -> tuple[float, float]:
@@ -280,13 +283,14 @@ class Planner:
         points of all of them count as seen, whatever the coarser look at the scan caught of them. Call it again when more places
         have been searched: wires found in two goes that are one line are then listed as one. Put a way right with `refit` after."""
         self.strung += got.strands
-        self.sought = got if self.sought is None else scan.Strung(self.strung, self.sought.looked.union(got.looked), self.sought.points + got.points, {**self.sought.days, **got.days}, self.sought.thin + got.thin)
+        self.sought = got if self.sought is None else scan.Strung(self.strung, self.sought.looked.union(got.looked), self.sought.points + got.points, {**self.sought.days, **got.days}, np.vstack([self.sought.columns, got.columns]), self.sought.thin + got.thin)
         self.lines = scan.lines(self.strung)
         mapped = [(r, g) for r, g in zip(self.restrictions, self.shapes) if r.kind != "power-seen"]
         more, self.doubts = unmapped(self.sought, [r for r, _ in mapped], self.flat)
         self.restrictions = [r for r, _ in mapped] + more
         self.shapes = [g for _, g in mapped] + [shapely.transform(r.shape, self.flat.to, interleaved=False) for r in more]
         self._wires()
+        self._lifts = None
         if self.seen is not None:
             self._strung(self.seen)
             self.measure(self.seen, self.rough)
@@ -365,6 +369,69 @@ class Planner:
             return np.ones(len(x), bool)
         return ~np.isfinite(self.surface.near(x, y, 2 * COARSE)[0])  # the coarse look leaves most squares of a scanned place empty: nothing looked at this near
 
+    def supports(self) -> list[dict]:
+        """Every pole, tower and mast that is known of: x, y, kind ("pole", "tower" or "mast"), source ("map" or "scan"), status, tall
+        (metres over the ground, where a scan measured it) and top (metres above the sea, likewise).
+
+        status: "published", a map has it and no scan saw it standing, or none looked. "confirmed", a map has it and a scan saw it:
+        for a pole a thin column within 8 m of where the map puts it, for a tower or mast something 10 m or taller within 15 m.
+        "detected", on no map: a column with one of the scan's wires at its top (scan.poles). "suspected", on no map: a column 8 m
+        or taller with no wire seen at its top, within 15 m of a line that a map has or that the scan saw.
+
+        Measured against poles that OpenStreetMap has (study/pole_test.py), "detected" finds about one wooden pole in four and few
+        towers, and follows the wire finder into its mistakes. So only "confirmed" counts for anything but drawing."""
+        out, cols = [], self.sought.columns if self.sought is not None else np.zeros((0, 4))
+        tree = cKDTree(cols[:, :2]) if len(cols) else None
+        tall = self.seen.stands() if self.seen is not None else None
+        used = np.zeros(len(cols), bool)
+        for r in self.restrictions:
+            spots = [(lng, lat, kind) for lng, lat, kind in r.stands] + ([(r.shape.x, r.shape.y, "mast")] if r.kind == "obstacle" and r.shape.geom_type == "Point" and "span" not in r.name.lower() else [])
+            for lng, lat, kind in spots:
+                x, y = (float(v) for v in self.flat.to(lng, lat))
+                one = {"x": x, "y": y, "kind": kind, "source": "map", "status": "published", "tall": None, "top": None, "of": r.kind, "alone": shapely.get_dimensions(r.shape) == 0}
+                if kind == "pole" and tree is not None:
+                    d, k = tree.query([x, y])
+                    if d <= 8.0:
+                        one.update(status="confirmed", tall=float(cols[k, 3]), top=float(cols[k, 2]), x=float(cols[k, 0]), y=float(cols[k, 1]))
+                        used[k] = True
+                elif kind != "pole" and tall is not None:
+                    i, j, ok = self.seen._square(np.array([x]), np.array([y]))
+                    if ok[0]:
+                        n = math.ceil(15.0 / self.seen.res)
+                        a, b = np.s_[max(0, i[0] - n):i[0] + n + 1], np.s_[max(0, j[0] - n):j[0] + n + 1]
+                        if tall[a, b].max() >= 10.0:
+                            q = np.unravel_index(np.argmax(tall[a, b]), tall[a, b].shape)
+                            one.update(status="confirmed", tall=float(tall[a, b][q]), top=float(self.seen.top[a, b][q]))
+                out.append(one)
+        if len(cols):
+            for q in scan.poles(self.sought):
+                d, k = tree.query([q.x, q.y])
+                if not used[k]:
+                    used[k] = True
+                    out.append({"x": q.x, "y": q.y, "kind": "pole", "source": "scan", "status": "detected", "tall": q.tall, "top": q.top, "of": None})
+            lines = [g for r, g in zip(self.restrictions, self.shapes) if r.wire is not None and shapely.get_dimensions(g) == 1] + [line.shape for line in self.doubts]
+            rest = np.flatnonzero(~used & (cols[:, 3] >= 8.0))
+            if lines and len(rest):
+                near = shapely.distance(shapely.unary_union(lines), shapely.points(cols[rest, :2])) <= 15.0
+                out += [{"x": float(c[0]), "y": float(c[1]), "kind": "pole", "source": "scan", "status": "suspected", "tall": float(c[3]), "top": float(c[2]), "of": None} for c in cols[rest[near]]]
+        return out
+
+    def lift(self, x, y) -> np.ndarray:
+        """How many metres over `highest` the law allows at each place for the structures near it (Limits.structures): 0 away from them."""
+        out = np.zeros(len(x))
+        if not self.limits.structures:
+            return out
+        if self.__dict__.get("_lifts") is None:
+            self._lifts = [(s["x"], s["y"], s["top"]) for s in self.supports() if s["status"] == "confirmed"]
+        if self._lifts:
+            sx, sy, top = np.array(self._lifts).T
+            tree = cKDTree(np.column_stack([sx, sy]))
+            ground = self.height(np.asarray(x), np.asarray(y))
+            for i, near in enumerate(tree.query_ball_point(np.column_stack([x, y]), LEGAL)):
+                if near:
+                    out[i] = max(0.0, float(top[near].max()) + LEGAL - (ground[i] + self.limits.highest))
+        return out
+
     def _floors(self) -> None:
         # by more than `beside`, as a cell stands for all the places in it
         self.wired = self.floor(self.X.ravel(), self.Y.ravel(), 0.71 * self.cell).reshape(self.ground.shape)
@@ -377,7 +444,7 @@ class Planner:
 
         rough: a coarse look at the whole area, which stands in wherever the fine one hasn't looked. It has the trees and most
         wires, so a search that uses it seldom finds a way that the fine look then spoils."""
-        self.seen, self.wtop, self.wsaw = seen, self.wassumed.copy(), np.zeros(len(self.wx), bool)
+        self.seen, self.wtop, self.wsaw, self._lifts = seen, self.wassumed.copy(), np.zeros(len(self.wx), bool), None
         top = seen.top + np.float32(seen.loose)
         if rough is not None:
             top = np.where(np.isfinite(top), top, rough.top + np.float32(ROUGH))
@@ -777,7 +844,7 @@ class Planner:
         s = np.unique(np.concatenate([along, np.arange(0, along[-1], STEP)]))
         x, y, z = (np.interp(s, along, xyz[:, i]) for i in range(3))
         ground, ds = self.height(x, y), np.diff(s)
-        floor, top = ground + L.lowest, ground + L.highest
+        floor, top = ground + L.lowest, ground + L.highest + self.lift(x, y)
         cap = np.full(len(s), np.inf)
         for k in (0, -1):  # the two ends, where it goes up and comes down on its rotors
             floor[k], cap[k] = ground[k] + L.ends[0], ground[k] + L.ends[1]
@@ -1045,7 +1112,9 @@ def summary(p: Planner, w: Way) -> dict:
     tight = tightest(w) if w.tight is None else w.tight
     rise, step = np.diff(w.at[:, 2]), np.gradient(w.s)  # step: the length that each sample stands for
     climb, drop = float(rise[rise > 0].sum()), float(-rise[rise < 0].sum())
-    return {"km": w.s[-1] / 1000, "lowest": float(above.min()), "highest": float(above.max()), "over": float(step[above > LEGAL + 0.5].sum()),
+    lift = p.lift(w.at[:, 0], w.at[:, 1])
+    return {"km": w.s[-1] / 1000, "lowest": float(above.min()), "highest": float(above.max()), "over": float(step[above > LEGAL + lift + 0.5].sum()),
+            "by_structures": float(step[(above > LEGAL + 0.5) & (above <= LEGAL + lift + 0.5)].sum()),
             "under": float(step[above < L.lowest - 0.5].sum()), "climb": climb, "drop": drop, "steepest": steep, "level_km": (w.s[-1] + L.climb * climb) / 1000,
             "back_km": (w.s[-1] + L.climb * drop) / 1000, "corners": len(w.xyz), "tightest": tight, "starts": float(above[0]), "stops": float(above[-1]),
             "wind": holds(L, w, tight if L.turn > 0 else 0.0), "astray": astray(w, *L.slopes()), "steady": steady(L, w, L.wind) if L.wind > 0 else None,

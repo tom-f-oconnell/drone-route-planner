@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 import numpy as np
 import pytest
 import shapely
-from shapely.geometry import LineString, Point, box as rectangle, mapping
+from shapely.geometry import LineString, MultiPoint, Point, box as rectangle, mapping
 
 from routeplan import feeds, scan, wires
 from routeplan.feeds import FT, GROUND, SKY, Restriction, Wire
@@ -123,7 +123,7 @@ def test_at_a_ridge_too_sharp_to_follow_it_is_low_over_the_crest_or_high_over_bo
         return 500 + np.clip(100 - np.abs((np.asarray(lng) + 118.05) * 92_070) / 3, 0, None) + 0 * np.asarray(lat)
 
     def across(**limits):  # straight over it, which a search wouldn't do: it crosses such a ridge at a slant, where it can
-        p = Planner(around([A, B]), ridge, [], Limits(**limits), cells=20_000)
+        p = Planner(around([A, B]), ridge, [], Limits(span=0.0, **limits), cells=20_000)  # no laser scan here, and this isn't about wires
         way = p.sampled(p._fitted(p.straight_line(A, B).xyz))
         assert (way.at[:, 2] - p.beside(way.at[:, 0], way.at[:, 1]) >= 30 - 0.01).all()  # either way its room over the ground is kept
         return summary(p, way), page("T", p, way, way, [], {}, ([], []), datetime.now(timezone.utc))
@@ -268,7 +268,7 @@ def test_its_autopilot_follows_a_line_late():
 @pytest.mark.parametrize("lowest,highest,arrive,want", [(75, 120, (75, 90), (75, 90)), (60, 120, (75, 90), (75, 90)), (60, 120, (60, 60), (60, 60)), (100, 120, (75, 90), (100, 100)),
                                                         (30, 60, (75, 90), (60, 60))])
 def test_it_starts_and_stops_as_high_over_the_two_ends_as_asked(lowest, highest, arrive, want):
-    L = Limits(lowest=lowest, highest=highest, arrive=arrive)
+    L = Limits(lowest=lowest, highest=highest, arrive=arrive, span=0.0)  # no laser scan here, and this isn't about wires
     assert L.ends == want
     p, way, _ = planned([], hills(40), limits=L)
     s = summary(p, way)
@@ -1008,3 +1008,51 @@ def test_where_no_scan_has_looked_it_stays_over_every_wire_that_could_hang_there
     assert short.strings[mid] < 580  # a span of 100 m doesn't reach from rim to rim
     off = Planner(p.box, canyon, [], Limits(span=0.0), cell=25.0, cells=10**7)
     assert off.strings is None and not off.unseen(x, y).any() and off.floor(x, y)[0] == -np.inf
+
+
+def test_a_pole_is_a_thin_column_with_a_wire_at_its_top_and_a_tree_is_neither():
+    rng = np.random.default_rng(3)
+    pole = [(50.0, 50.0, k / 2) for k in range(4, 21)]  # 10 m tall
+    lamp = [(120.0, 50.0, k / 2) for k in range(4, 17)]  # as thin, with no wire
+    tree = [(80 + dx, 80 + dy, 4 + 8 * u) for dx, dy, u in rng.uniform([-3, -3, 0], [3, 3, 1], (600, 3))] + [(80.0, 80.0, k / 2) for k in range(4, 9)]
+    x, y, h = (np.array(v, float) for v in zip(*(pole + lamp + tree)))
+    got = scan.columns(x, y, h, 500 + h, 0.0, 0.0, 200.0)
+    assert sorted(np.round(got[:, :2]).astype(int).tolist()) == [[50, 50], [120, 50]] and np.allclose(sorted(got[:, 3]), [8, 10]) and np.allclose(sorted(got[:, 2]), [508, 510])
+    wire = scan.Strand(np.column_stack([np.arange(20.0, 81.0), np.full(61, 50.5), np.full(61, 509.6)]), np.full(61, 9.6))
+    found = scan.poles(scan.Strung([wire], columns=got))
+    assert len(found) == 1 and (round(found[0].x), round(found[0].y), found[0].tall) == (50, 50, 10.0)
+
+
+def test_the_room_over_structures_counts_only_where_asked_and_only_at_ones_a_scan_confirms():
+    tower = Restriction("obstacle", "Tower", Point(-118.05, 34.2), top=(650 * 3.28084, "sea"), wire=Wire(None, 100.0, 0.0, 30.0, "faa"))
+    for structures, lifted in ((False, False), (True, True)):
+        p = Planner(around([A, B]), flat, [tower], Limits(structures=structures), cells=20_000)
+        x, y = (np.atleast_1d(v) for v in p.flat.to(-118.05, 34.2))
+        assert p.supports()[0]["status"] == "published" and p.lift(x, y)[0] == 0  # nothing has looked
+        seen = scan.Seen.over((p.x[0], p.y[0], p.x[-1], p.y[-1]))
+        seen.add(np.r_[x, x + 20, x - 200], np.r_[y, y, y], np.array([640.0, 500.0, 500.0]), np.array([False, True, True]))
+        p.measure(seen)
+        s = p.supports()[0]
+        assert (s["status"], s["kind"], round(s["tall"]), round(s["top"])) == ("confirmed", "mast", 140, 640)
+        near, far_off = p.lift(x + 100, y), p.lift(x + 130, y)
+        assert far_off[0] == 0 and (abs(near[0] - (640 + 400 * 0.3048 - 500 - 120)) < 0.01 if lifted else near[0] == 0)
+
+
+def test_poles_and_wires_are_written_by_where_they_are_known_from_and_how_surely():
+    from routeplan import lines
+    line = Restriction("power-minor", "Line", LineString([(-118.06, 34.2), (-118.04, 34.2)]), wire=Wire(12_000, 25.0, 100.0, 30.0, "osm"), stands=[(-118.05, 34.2, "pole")])
+    lone = Restriction("power-minor", "poles with no line mapped", MultiPoint([(-118.05, 34.21), (-118.049, 34.21), (-118.048, 34.21), (-118.03, 34.21)]), wire=Wire(None, 25.0, 0.0, 40.0, "osm"),
+                       stands=[(-118.05, 34.21, "pole"), (-118.049, 34.21, "pole"), (-118.048, 34.21, "pole"), (-118.03, 34.21, "pole")])
+    p = Planner(around([A, B]), flat, [line, lone], Limits(), cells=20_000)
+    x, y = p.flat.to(-118.05, 34.2)
+    p.sought = scan.Strung([scan.Strand(np.column_stack([x + np.arange(-30.0, 31), np.full(61, y + 300.0), np.full(61, 510.0)]), np.full(61, 10.0), "S", 0.05)],
+                           columns=np.array([[x + 3, y + 2, 511.0, 11.0], [x + 30, y + 300.0, 510.5, 10.5], [x + 400, y + 700, 512.0, 12.0]]))
+    p.lines = scan.lines(p.sought.strands)
+    got = lines.collection(p)["features"]
+    said = sorted((f["properties"]["what"], f["properties"]["source"], f["properties"]["status"]) for f in got)
+    assert said == sorted([("pole", "map", "confirmed")] + [("pole", "map", "published")] * 4 + [("pole", "scan", "detected")]
+                          + [("wire", "map", "published"), ("wire", "scan", "measured")] + [("wire", "map", "assumed")] * 2)  # the three lone poles in a row: two wires, not three
+    pole = next(f for f in got if f["properties"]["status"] == "confirmed")
+    assert pole["properties"]["height_m"] == 11.0 and pole["properties"]["kind"] == "pole"
+    wire = next(f for f in got if f["properties"]["status"] == "measured")
+    assert wire["properties"]["on_map"] is False and wire["properties"]["over_ground_m"] == 10.0 and len(wire["geometry"]["coordinates"][0]) == 3

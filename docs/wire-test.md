@@ -72,7 +72,8 @@ So a route can be made provably clear of every local line (wooden poles, spans t
 clear of every possible long span in mountains: that has to come from maps of the big lines.
 
 **This is in the planner since December 30, 2026**: wherever no scan has looked, the route stays `--over-wires` above this bound, with
-`--longest-span` (300 m) and `--tallest-pole` (15 m) as settings, and 0 for the span turns it off. On the Tennessee test route, 2.0 km of 9.3 km
+`--longest-span` (300 m) and `--tallest-pole` as settings, and 0 for the span turns it off. (The pole was 15 m when this was written and the
+figures here are for that. It is 37 m since version 0.4.0: [pole-test.md](pole-test.md#the-tallest-pole---tallest-pole).) On the Tennessee test route, 2.0 km of 9.3 km
 had no scan: there the bound is 28 m over the ground at the middle place and 38 m at the most. With no scans at all it is 31 m and 63 m.
 The worked example, which scans cover whole, comes out the same to the byte.
 

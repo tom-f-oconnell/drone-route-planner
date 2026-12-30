@@ -317,6 +317,56 @@ def hanging(x, y, h, west: float, south: float, size: float) -> np.ndarray:
     return out
 
 
+TALL, FULL, ALONE = 6.0, 0.6, 0.06  # metres, and two shares: what stands this tall, with points in this share of every 2 m of its height, and with
+# no more than this share of the boxes round it filled, is a column: a pole, a tower's leg or mast, a dead tree, a lamp post
+
+
+def columns(x, y, h, z, west: float, south: float, size: float) -> np.ndarray:
+    """Thin things that stand alone: x, y, metres above the sea at the top, and how tall. Space is cut into one-metre boxes. A
+    column is a square metre (with the eight round it, as a pole seldom stands in the middle of one) that has points from 2 m
+    over the ground up to TALL or more with few gaps, while from 2.5 to 4.5 m to every side of it, between 3 m up and 2 m under
+    its top, nearly all boxes are empty. So a tree isn't one, for its crown, nor a wall. The top 2 m are left out of that, as
+    that's where a pole's wires and cross-arms are."""
+    ok = (h >= 2.0) & (h < HIGHEST)
+    if ok.sum() < 3:
+        return np.zeros((0, 4))
+    n, up = math.ceil(size) + 1, int(h[ok].max()) + 2
+    i, j, k = np.clip((y - south).astype(int), 0, n - 1), np.clip((x - west).astype(int), 0, n - 1), np.clip(h.astype(int), 0, up - 1)
+    full = np.zeros((n, n, up), np.float32)
+    full[i[ok], j[ok], k[ok]] = 1
+    own = maximum_filter(full, size=(3, 3, 1), mode="constant")
+    twos = np.maximum(own[:, :, 2:up - (up % 2):2], own[:, :, 3:up - (up % 2) + 1:2]) if up >= 4 else np.zeros((n, n, 0), np.float32)  # every 2 m from 2 m up
+    if twos.shape[2] < 2:
+        return np.zeros((0, 4))
+    filled = np.cumsum(twos, axis=2) / np.arange(1, twos.shape[2] + 1)
+    good = (twos > 0) & (filled >= FULL) & (2 * np.arange(1, twos.shape[2] + 1) + 2 >= TALL)
+    levels = np.where(good.any(axis=2), twos.shape[2] - 1 - np.argmax(good[:, :, ::-1], axis=2), -1)  # the highest 2 m that it reaches with few gaps
+    ring = uniform_filter(full, size=(9, 9, 1), mode="constant") * 81 - uniform_filter(full, size=(5, 5, 1), mode="constant") * 25
+    below = np.cumsum(ring, axis=2)
+    top = 2 * levels + 3  # the box its top is in, about
+    upto = np.clip(top - 2, 3, up - 1)
+    ii, jj = np.indices(levels.shape)
+    around = below[ii, jj, upto] - below[ii, jj, 2]
+    is_one = (levels >= 0) & (around <= ALONE * 56 * np.maximum(upto - 2, 1))
+    best = maximum_filter(np.where(is_one, levels, -1), size=5, mode="constant")
+    at_i, at_j = np.nonzero(is_one & (levels == best))
+    if not len(at_i):
+        return np.zeros((0, 4))
+    keep, out = np.ones(len(at_i), bool), []
+    seen = cKDTree(np.column_stack([at_i, at_j]))
+    for a, b in seen.query_pairs(2.9):  # one column, found in two of its nine squares
+        keep[max(a, b)] = False
+    pts = cKDTree(np.column_stack([x[ok], y[ok]]))
+    for a, b in zip(at_i[keep], at_j[keep]):
+        cx, cy = west + b + 0.5, south + a + 0.5
+        mine = np.flatnonzero(ok)[pts.query_ball_point([cx, cy], 1.6)]
+        if len(mine) >= 3:
+            t = mine[np.argmax(h[mine])]
+            high = mine[h[mine] >= 0.5 * h[t]]
+            out.append((float(np.median(x[high])), float(np.median(y[high])), float(z[t]), float(h[t])))
+    return np.array(out).reshape(-1, 4)
+
+
 def chained(s: np.ndarray, z: np.ndarray) -> np.ndarray:
     """Sorts points along a straight line into strands, by how far along (s, ascending) and how high (z) each is: a point joins
     the strand whose last point is within GAP behind it and nearest it in height, if that's no further up or down than a wire
@@ -511,6 +561,30 @@ class Line:
         return tips[list(np.unravel_index(np.argmax(d), d.shape))]
 
 
+@dataclass
+class Pole:
+    """A pole or tower as a scan saw it: a column with a wire at its top."""
+
+    x: float
+    y: float
+    top: float  # metres above the sea
+    tall: float  # metres over the ground
+
+
+def poles(got: "Strung", reach: float = 4.0) -> list[Pole]:
+    """The columns that a wire runs to: one of the scan's wires passes within `reach` metres of it, no more than 3 m over its
+    top and no more than a third of its height under it. A column with no wire is a dead tree or a lamp post as likely as a pole."""
+    if not len(got.columns) or not got.strands:
+        return []
+    wire = np.vstack([s.xyz for s in got.strands])
+    tree, out = cKDTree(wire[:, :2]), []
+    for x, y, top, tall in got.columns:
+        near = wire[tree.query_ball_point([x, y], reach), 2]
+        if len(near) and ((near <= top + 3.0) & (near >= top - max(3.0, tall / 3))).any():
+            out.append(Pole(float(x), float(y), float(top), float(tall)))
+    return out
+
+
 def lines(found: list[Strand], unsure: bool = False) -> list[Line]:
     """Wires sorted into lines, the longest first. Only those that are surely wires (Line.sure), unless `unsure`."""
     if not found:
@@ -537,6 +611,7 @@ class Strung:
     looked: object = None  # where they were looked for, in the planner's metres
     points: int = 0  # how many points the scans had there, at the spacing asked for
     days: dict = field(default_factory=dict)  # for each scan used: the first and last day of its points there
+    columns: np.ndarray = field(default_factory=lambda: np.zeros((0, 4)))  # thin things that stand alone there (`columns`): x, y, top above the sea, how tall
     thin: float = 0.0  # square metres of `looked` where the scan has under SPARSE points to the square metre, and no wires were looked for
 
     @property
@@ -592,7 +667,7 @@ def followed(where, flat, get=kept, voxel: float = FINE, say=None, far: float = 
         if more is None or more.area < 400.0:
             break
         new = strung(shapely.transform(more, flat.back, interleaved=False), flat, get, voxel, say)
-        got = Strung(got.strands + new.strands, got.looked.union(more).buffer(1.0).buffer(-1.0), got.points + new.points, {**got.days, **new.days}, got.thin + new.thin)
+        got = Strung(got.strands + new.strands, got.looked.union(more).buffer(1.0).buffer(-1.0), got.points + new.points, {**got.days, **new.days}, np.vstack([got.columns, new.columns]), got.thin + new.thin)
     return got
 
 
@@ -624,6 +699,11 @@ def _strung(name: str, area, flat, into: Strung, get, voxel: float, say) -> None
                     if core.is_empty:
                         continue
                     q = rows[(x[rows] >= west - EDGE) & (x[rows] < west + TILE + EDGE)]
+                    hq = heights(x[q], y[q], z[q], ground[q], west - EDGE, south - EDGE, TILE + 2 * EDGE)
+                    if hq is not None:
+                        c = columns(x[q][~ground[q]], y[q][~ground[q]], hq[0][~ground[q]], z[q][~ground[q]], west - EDGE, south - EDGE, TILE + 2 * EDGE)
+                        if len(c):
+                            into.columns = np.vstack([into.columns, c[shapely.contains_xy(core, c[:, 0], c[:, 1])]])
                     for xyz, over, side in wires(x[q], y[q], z[q], ground[q], west - EDGE, south - EDGE, TILE + 2 * EDGE):
                         ok = shapely.contains_xy(core, xyz[:, 0], xyz[:, 1])  # the rest of it is in the next square's own part
                         if ok.sum() >= 2:

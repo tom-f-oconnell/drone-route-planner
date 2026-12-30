@@ -43,7 +43,7 @@ GROUPS = {  # where each setting goes on the form. One that is added to the plan
     "Aircraft": ("airspeed", "bank", "turn", "rate", "sink", "steepest", "delay", "straight", "arrive"),
     "Heights, rules and permissions": ("lowest", "highest", "rather", "margin", "clear", "beside", "allow", "when", "hours"),
     "Wind": ("wind", "lag", "hang", "short"),
-    "Power lines and laser scans": ("over_wires", "over_high", "longest_span", "tallest_pole", "find_wires", "no_scan"),
+    "Power lines and laser scans": ("over_wires", "over_high", "longest_span", "tallest_pole", "structures", "find_wires", "no_scan"),
     "The search": ("cell", "room"),
 }
 # seconds that each stage takes, as (at least, and for each kilometre between the two ends), until this server has plans of its own to go by.

@@ -183,13 +183,13 @@ def osm(box: Box, get=fetch, part=piece) -> list[Restriction]:
             on = [q for q in shapely.get_coordinates(line) if _spot(*q) in stands]
             used.update(_spot(*q) for q in on)
             wire = Wire(volts, POLE, 800.0, 12.0, "osm") if kind == "power-minor" else Wire(volts, span=1600.0 if kind == "power-high" else 800.0, source="osm")
-            out.append(Restriction(kind, name, line, wire=wire, note=who and f"Run by {who}"))
+            out.append(Restriction(kind, name, line, wire=wire, note=who and f"Run by {who}", stands=[(float(q[0]), float(q[1]), stands[_spot(*q)][6:]) for q in on]))
     alone = {c: [Point(q) for q, has in stands.items() if has == c and q not in used] for c in ("power_pole", "power_tower")}
     why = "OpenStreetMap has these but not the wires between them, which could run any way from each"
     if alone["power_pole"]:
-        out.append(Restriction("power-minor", "poles with no line mapped", MultiPoint(alone["power_pole"]), wire=Wire(None, POLE, 0.0, 40.0, "osm"), note=why))
+        out.append(Restriction("power-minor", "poles with no line mapped", MultiPoint(alone["power_pole"]), wire=Wire(None, POLE, 0.0, 40.0, "osm"), note=why, stands=[(q.x, q.y, "pole") for q in alone["power_pole"]]))
     if alone["power_tower"]:
-        out.append(Restriction("power-high", "towers with no line mapped", MultiPoint(alone["power_tower"]), wire=Wire(None, wide=60.0, span=0.0, source="osm"), note=why))
+        out.append(Restriction("power-high", "towers with no line mapped", MultiPoint(alone["power_tower"]), wire=Wire(None, wide=60.0, span=0.0, source="osm"), note=why, stands=[(q.x, q.y, "tower") for q in alone["power_tower"]]))
     return out
 
 

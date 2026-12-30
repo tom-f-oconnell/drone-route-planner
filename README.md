@@ -68,9 +68,13 @@ Anything given on the command line wins over the file.
   country had no usable scan.
 - **Where no scan has looked**, every mapped line is taken as high as a line of its kind could be, and trees aren't known. For wires on no map the
   route keeps its room over the highest that one could hang, from the terrain alone: no such wire is taken to span more than `--longest-span`
-  (300 m) between supports taller than `--tallest-pole` (15 m), so it is under the pole's height on flat ground and under the pole's height above
+  (300 m) between supports taller than `--tallest-pole` (37 m, 120 ft), so it is under the pole's height on flat ground and under the pole's height above
   the rim-to-rim line over a canyon. That covers local lines. It does not cover a long span that no map has, nor the straight climb and
   descent at the two ends below that height: the planner says what a scan saw within 30 m of each end, or that nothing is known there.
+- **Poles found in a scan alone aren't trusted** ([docs/pole-test.md](docs/pole-test.md)). Against poles that a map has, a scan showed about one
+  wooden pole in four, from none to three in four by place, and in one wilderness square it reported 79 poles along a wire that isn't
+  there. So they are drawn (`wires.geojson`: published, confirmed, detected, suspected) and nothing else. Only a pole or tower that a map has
+  and a scan saw standing counts as sure, and with `--structures` the law's room over those (14 CFR 107.51(b)) is counted. That is off unless asked for.
 - **Wind** is one number from any side, and the wind over ridges can be stronger than it. Turbulence isn't modelled.
 - **Time and memory.** The 35 km worked example takes 4 to 9 minutes and up to 11 GB. Much longer routes need a coarser `--cell` or more memory.
 

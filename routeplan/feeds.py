@@ -112,6 +112,7 @@ class Restriction:
     zone: str = "UTC"  # the time zone its notice is written in
     quiet: bool = False  # not in force at the time asked about: plan.py leaves it alone
     when: float | None = None  # for a fire: when it was out, in seconds since 1970 (three months after it began, where no list says)
+    stands: list = field(default_factory=list)  # for a power line: the poles and towers that a map has on it, as (lng, lat, "pole" or "tower")
     wire: "Wire | None" = None  # for a power line or a tall thing: how tall, how wide
     n: int = 0  # its number on the map
     found: dict = field(default_factory=dict)  # filled in by plan.py

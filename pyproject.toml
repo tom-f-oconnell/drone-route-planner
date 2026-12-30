@@ -1,6 +1,6 @@
 [project]
 name = "routeplan"
-version = "0.3.0"
+version = "0.4.0"
 description = "Draft flight routes for drones round restricted airspace, power lines and terrain, United States."
 requires-python = ">=3.11"
 dependencies = ["numpy>=2", "scipy>=1.13", "pillow>=10", "shapely>=2", "pyarrow>=15", "laspy>=2.5", "lazrs>=0.6"]

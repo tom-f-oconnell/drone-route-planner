@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import feeds, scan, wires
+from . import feeds, lines, scan, wires
 from .ground import Ground
 from .page import far, headline, lagging, page, windy
 from .server import layers
@@ -136,6 +136,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--over-high", type=float, default=d.high, help="metres above the wires of a high-voltage line (%(default)g)")
     ap.add_argument("--longest-span", type=float, default=d.span, help="metres: where no laser scan has looked, the route stays --over-wires above the highest that a wire on no map could hang, taking no such wire to span further than this between its supports (%(default)g), nor from supports taller than --tallest-pole. On flat ground that is the pole's height, and over a canyon the pole's height above the line from rim to rim. Lines with longer spans are the big ones, which the maps have. 0: no such rule")
     ap.add_argument("--tallest-pole", type=float, default=d.pole, help="metres (%(default)g)")
+    ap.add_argument("--structures", action="store_true", help="count the law's room over structures (14 CFR 107.51(b)): within 400 ft of a pole, tower or mast that a map has and a laser scan saw standing there, the route may be up to 400 ft over its top. The route isn't sought differently for it")
     ap.add_argument("--find-wires", choices=("ends", "route", "no"), default="ends", help="search the laser scans for wires that no map has: within 600 m of the two ends (ends, the default), "
                     "along the whole route as well, which takes about 20 s for each square kilometre (route), or not at all (no)")
     ap.add_argument("--no-scan", action="store_true", help="don't read the laser scans: every power line is then taken as high as it could be, and trees aren't known")
@@ -189,7 +190,7 @@ def main() -> int:
     rate, sink = (a.rate, a.sink) if a.steepest is None else (a.steepest * a.airspeed, None)
     bank = a.bank if a.turn is None else math.degrees(math.atan(a.airspeed**2 / (G * a.turn))) if a.turn > 0 else 90.0
     limits = Limits(lowest=a.lowest, highest=a.highest, clear=a.clear, beside=a.beside, margin=a.margin, wires=a.over_wires, high=a.over_high, arrive=tuple(a.arrive),
-                    airspeed=a.airspeed, bank=bank, rate=rate, sink=sink, straight=a.straight, wind=max(0.0, a.wind), lag=max(0.0, a.lag), hang=max(0.0, a.hang), rather=a.rather, delay=max(0.0, a.delay), span=max(0.0, a.longest_span), pole=max(0.0, a.tallest_pole))
+                    airspeed=a.airspeed, bank=bank, rate=rate, sink=sink, straight=a.straight, wind=max(0.0, a.wind), lag=max(0.0, a.lag), hang=max(0.0, a.hang), rather=a.rather, delay=max(0.0, a.delay), span=max(0.0, a.longest_span), pole=max(0.0, a.tallest_pole), structures=a.structures)
     limits = replace(limits, steepest=limits.flyable(0)[0], turn=limits.flyable(limits.wind)[1])  # what it holds in still air, and turns for the wind
     stage(2)
     p = Planner(box, Ground(box), found, limits, frozenset(a.allow), cell=a.cell)
@@ -248,6 +249,7 @@ def main() -> int:
     s, L, under = summary(p, way), p.limits, p.under(way)
 
     (a.out / "index.html").write_text(page(title, p, way, freely, rs, missing, undrawn, at, a.names, planned_for))
+    (a.out / "wires.geojson").write_text(json.dumps(lines.collection(p), separators=(",", ":")))
     (a.out / "map.json").write_text(json.dumps(layers.extra(p, way, freely, rs, under, title, a.names, at, missing), separators=(",", ":")))
     if not a.check:
         (a.out / "route.geojson").write_text(json.dumps(geojson(p, way, rs, at, title)))
@@ -269,6 +271,13 @@ def main() -> int:
         print(f"Starting its climbs early enough to keep up in that wind made this way {(p.searched['eased'] - 1) * 100:.0f}% dearer, and no way round was looked for (--short).")
     if s["over"] > 0 or s["under"] > 0:
         print(f"OUT OF ITS HEIGHTS: over 400 ft for {far(s['over'])}, under {L.lowest:g} m for {far(s['under'])}")
+    stood = p.supports()
+    if stood:
+        n = {k: sum(q["status"] == k for q in stood) for k in ("published", "confirmed", "detected", "suspected")}
+        print(f"Poles, towers and masts: {n['confirmed']} that a map has and a laser scan saw standing, {n['published']} on a map only, {n['detected']} seen in a scan with a wire at the top and on no map, "
+              f"{n['suspected']} more thin tall things by a line that could be poles. They are in wires.geojson. Found this way, a scan shows about one wooden pole in four.")
+    if L.structures and s["by_structures"] > 0:
+        print(f"{far(s['by_structures'])} of the route is over 400 ft above the ground but within 400 ft of a confirmed pole, tower or mast and no more than 400 ft over its top (14 CFR 107.51(b)).")
     if under and "room" in under:
         print(f"Laser scans looked at {under['looked'] * 100:.0f}% of the route. The least room over anything they saw is {under['room']:.0f} m, {under['km']:.1f} km along.")
     elif not a.no_scan:

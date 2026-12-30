@@ -1,0 +1,24 @@
+# A 24.5 kg fixed-wing that takes off and lands on rotors and flies ArduPlane. These are the planner's own defaults, written out.
+# Its numbers come from simulated flights of one design (nothing has been built), so treat them as an example of how to fill one in.
+name = "VTOL fixed-wing, 24.5 kg"
+
+airspeed = 23      # m/s through the air in cruise, at the heights flown
+bank = 30          # degrees that a turn may need. Leave some of what the autopilot allows (35 here) for getting back to the line
+rate = 4           # m/s of climb to count on: half a metre a second under the autopilot's limit (TECS_CLMB_MAX 4.5)
+sink = 3           # m/s down with the motors idle
+delay = 3          # seconds that the autopilot's height trails its line (TECS_HDEM_TCONST)
+
+lowest = 75        # m above the ground: what its parachute needs to open in cruise
+highest = 120      # m above the ground: Part 107's 400 ft is 122
+arrive = [75, 90]  # m above each end: room to go from wings to rotors
+straight = 400     # m without a turn at each end, for getting onto its wings and for stopping
+
+wind = 5           # m/s at 10 m above the ground that a route has to be flyable in, from any side
+lag = 10           # m that it may fall under its line on a climb in that wind
+hang = 30          # m that it may be over its line coming down in that wind
+
+clear = 30         # m above the highest ground and whatever a laser scan saw, within `beside` m to each side
+beside = 50
+over-wires = 30    # m above the wires of a power line under 100 kV, and above towers and masts
+over-high = 45     # m above the wires of a high-voltage line
+margin = 200       # m to stay outside closed areas

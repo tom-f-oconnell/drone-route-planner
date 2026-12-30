@@ -1,0 +1,24 @@
+# A small multirotor, as an example of an aircraft that turns on the spot. The numbers are round guesses, not measurements of
+# any model: put in your own.
+name = "Small multirotor (example)"
+
+airspeed = 12      # m/s through the air in cruise
+turn = 0           # m: the radius of its tightest turn. 0 turns on the spot
+rate = 3           # m/s of climb to count on
+sink = 2           # m/s down
+delay = 0          # seconds that its height trails its line
+
+lowest = 30        # m above the ground
+highest = 120      # m above the ground: Part 107's 400 ft is 122
+arrive = [30, 60]  # m above each end
+straight = 0       # m without a turn at each end
+
+wind = 5           # m/s at 10 m above the ground that a route has to be flyable in
+lag = 5
+hang = 10
+
+clear = 20         # m above the highest ground and whatever a laser scan saw, within `beside` m to each side
+beside = 30
+over-wires = 20
+over-high = 30
+margin = 100       # m to stay outside closed areas

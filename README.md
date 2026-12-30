@@ -1,0 +1,80 @@
+# drone-route-planner
+
+Draft flight routes for drones between two places in the United States. A route keeps out of airspace that drones may not enter,
+crosses power lines with room over their wires, stays clear of the ground and of what government laser scans saw standing on it,
+and asks for no slope or turn that your aircraft can't fly in the wind you plan for. Everything near the route is drawn on a map
+with a number and listed by what became of it: avoided, flown over, flown through, nearby.
+
+**A draft, for a person to inspect.** It is not a clearance, not a preflight briefing and not a substitute for looking at the place.
+Nothing here has been flown: it has been tested on made-up data and against a flight simulator only. See "What it gets wrong" below
+before you trust any line it draws.
+
+![The map and list for the worked example](docs/media/airspace.jpg)
+
+## Use
+
+    pip install -e .            # Python 3.11 or newer
+    python3 -m routeplan 35.040,-85.380 34.990,-85.325 --aircraft aircraft/multirotor.toml --title "Lookout Valley to Chattanooga Valley"
+    python3 -m routeplan --check out/route/route.csv      # the same route again, against today's restrictions
+    python3 -m routeplan.scan 34.3318,-118.0048 --within 300   # the wires that a laser scan saw round a place
+
+It writes `out/route/index.html` (map, heights and list in one file), `route.geojson`, `route.csv` (lat, lon, metres above the sea) and
+`route.waypoints` for ArduPilot ground stations. It exits with 1 if the route breaks a rule or a height or anything couldn't be checked.
+No keys or accounts are needed. `python3 -m routeplan --help` lists every setting, and [docs/planner.md](docs/planner.md) says where each rule and
+number comes from.
+
+## Your aircraft
+
+Settings go in a TOML file, one per aircraft: cruise speed, climb and sink, bank or turn radius, how late its autopilot follows a
+height, the lowest and highest height above the ground, the room it wants over wires and beside closed areas, and the wind to plan for.
+Two examples are in `aircraft/`:
+
+- `vtol-fixed-wing.toml`: a 24.5 kg fixed-wing that takes off on rotors (the planner's defaults), from simulated flights of one design.
+- `multirotor.toml`: a small multirotor that turns on the spot. Round guesses, not measurements of any model.
+
+Anything given on the command line wins over the file.
+
+## What it reads
+
+| What | From | Where |
+|---|---|---|
+| Controlled airspace, special use and security airspace, stadiums, airports, facility maps | FAA's open data (the data behind B4UFLY) | US |
+| Temporary flight restrictions | tfr.faa.gov | US |
+| National park and wilderness boundaries | National Park Service, wilderness.net | US |
+| Power lines | OpenStreetMap (through Overture Maps), federal transmission-line data, the FAA's obstacle file | US, as complete as their mappers |
+| Heights of wires, trees and buildings | USGS 3DEP laser scans | most of the US, with very different point densities and ages |
+| Ground | Terrain tiles on AWS | world |
+| Helipads the FAA list lacks | OurAirports | world |
+| Fires since a scan was flown | MTBS (large fires, up to two years behind) and CAL FIRE (all sizes) | US, recent small fires in California only |
+
+## What it gets wrong
+
+- **The rules are Part 107's**, as read by a program: a 400 ft ceiling, authorization in controlled airspace, stadiums, parks and wilderness.
+  It doesn't know your waiver, state and local rules, or land owners. It suits drones. A crewed aircraft has minimum heights, which aren't here.
+- **Power lines that no map has.** Maps are fairly complete for transmission lines and poor for the small lines to houses, camps and wells.
+  Where a laser scan covers the route, the route keeps its room over everything the scan saw, mapped or not, so an unmapped wire that the
+  scan hit is still cleared. Scans miss thin wires, and anything built since.
+- **The wire finder is tested in one area.** It names wires in the scan that are on no map. It was checked by eye on 12 lines in the San Gabriel
+  Mountains, on a scan with about 39 points to the square metre. On a town in Tennessee with 2 to 3 points to the square metre it reported
+  kilometres of wires that weren't there, so it now stands down under 4 points to the square metre and says so. Between those two it is untested.
+- **Without a scan**, every mapped line is taken as high as a line of its kind could be, and trees and unmapped wires aren't known at all.
+- **Wind** is one number from any side, and the wind over ridges can be stronger than it. Turbulence isn't modelled.
+- **Time and memory.** The 35 km worked example takes 4 to 9 minutes and up to 11 GB. Much longer routes need a coarser `--cell` or more memory.
+
+## What is tied to one place or one aircraft
+
+- The defaults are one aircraft's (`aircraft/vtol-fixed-wing.toml`). Give your own file.
+- Some margins come from what that aircraft did in simulation: how far it fell under its line on climbs, how wide it ran at turns.
+- The guess that the FAA's obstacle file lacks about one in six stretches of high line was measured in the San Gabriel Mountains.
+- [docs/planner.md](docs/planner.md) is written round that one route.
+
+Tried elsewhere so far: one 9 km route over Lookout Mountain, Tennessee (75 seconds). It went round the national military park, found the
+500 kV and 161 kV lines and Chattanooga's Class C, and said that the scans there were too sparse to search for wires.
+
+## Fire
+
+Whether fire danger says no to flying today is a separate, smaller tool: [weather-fire-risk](https://github.com/tom-f-oconnell/weather-fire-risk).
+
+## Tests
+
+    pip install -e .[test] && python3 -m pytest -q      # about 2.5 minutes, no network

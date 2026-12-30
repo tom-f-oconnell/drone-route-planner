@@ -18,10 +18,18 @@ before you trust any line it draws.
     python3 -m routeplan --check out/route/route.csv      # the same route again, against today's restrictions
     python3 -m routeplan.scan 34.3318,-118.0048 --within 300   # the wires that a laser scan saw round a place
 
-It writes `out/route/index.html` (map, heights and list in one file), `route.geojson`, `route.csv` (lat, lon, metres above the sea) and
+It writes `out/route/index.html` (map, heights and list in one file), `map.json` (the same as data, for the server's map), `route.geojson`, `route.csv` (lat, lon, metres above the sea) and
 `route.waypoints` for ArduPilot ground stations. It exits with 1 if the route breaks a rule or a height or anything couldn't be checked.
 No keys or accounts are needed. `python3 -m routeplan --help` lists every setting, and [docs/planner.md](docs/planner.md) says where each rule and
 number comes from.
+
+## In a browser
+
+    python3 -m routeplan.server        # then open http://127.0.0.1:8765
+
+A map of each plan that can be zoomed, with every kind of airspace, pole and wire switched on and off by where it is known from
+(published maps or laser scans) and how sure it is, and a form that makes new plans with every setting, shows how far each has
+come and how long it has left, and offers its files to download. [docs/server.md](docs/server.md).
 
 ## Your aircraft
 

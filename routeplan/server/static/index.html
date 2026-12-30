@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Route planner</title>
+<link rel="stylesheet" href="/static/leaflet.css"><link rel="stylesheet" href="/static/app.css">
+</head><body>
+<aside id="side">
+  <header>
+    <h1>Route planner</h1>
+    <div class="row"><select id="plans" aria-label="Plan to show"></select><button id="new" class="main">New plan</button></div>
+  </header>
+
+  <section id="empty" hidden><p>No plans here yet. Make the first with <b>New plan</b>.</p></section>
+
+  <section id="making" hidden>
+    <h2 id="making-title"></h2>
+    <p id="making-say" class="soft"></p>
+    <div class="bar"><i id="bar"></i></div>
+    <p id="eta"></p>
+    <ol id="steps"></ol>
+    <div class="row"><button id="cancel">Stop this plan</button></div>
+    <details><summary>What the planner has said</summary><pre id="log"></pre></details>
+  </section>
+
+  <section id="failed" hidden>
+    <h2 id="failed-title"></h2>
+    <p id="failed-say" class="warn"></p>
+    <div class="row"><button id="again">Change it and try again</button><button id="forget">Delete</button></div>
+    <details open><summary>What the planner said</summary><pre id="failed-log"></pre></details>
+  </section>
+
+  <section id="plan" hidden>
+    <h2 id="headline"></h2>
+    <p id="sub" class="soft"></p>
+    <ul id="warnings" class="warn" hidden></ul>
+    <details id="downloads" open><summary>Download</summary><div id="files" class="files"></div></details>
+    <details open><summary>Show on the map</summary>
+      <div id="toggles"></div>
+    </details>
+    <details open><summary>What is near the route</summary><div id="lists"></div></details>
+    <div class="row"><button id="copy">New plan from this one</button><button id="delete">Delete this plan</button></div>
+  </section>
+
+  <section id="form" hidden>
+    <h2>New plan</h2>
+    <p class="soft">One plan is made at a time, and the rest wait their turn. A long route takes minutes and several gigabytes of memory: 35 km took six to nine minutes and up to 11 GB.</p>
+    <label>Title<input id="f-title" placeholder="Foothills to Horse Flats"></label>
+    <div class="ends">
+      <label>Start, as latitude, longitude<input id="f-start" placeholder="34.206, -118.130" inputmode="decimal"></label><button data-pick="start" title="Click a place on the map">Pick on map</button>
+      <label>Its name on the map<input id="f-start-name" placeholder="Start"></label><span></span>
+      <label>End, as latitude, longitude<input id="f-end" placeholder="34.342, -118.009" inputmode="decimal"></label><button data-pick="end" title="Click a place on the map">Pick on map</button>
+      <label>Its name on the map<input id="f-end-name" placeholder="End"></label><span></span>
+    </div>
+    <label>Start from an aircraft file<select id="f-aircraft"></select></label>
+    <p class="soft" id="f-source"></p>
+    <div id="fields"></div>
+    <p id="f-error" class="warn" hidden></p>
+    <div class="row"><button id="save" title="Kept in this browser, and filled in whenever this form opens">Save these settings as my defaults</button><button id="reset">Back to the planner's defaults</button></div>
+    <div class="row"><button id="export" title="A file that the planner's --aircraft reads">Download these settings as an aircraft file</button></div>
+    <p class="soft" id="f-saved"></p>
+    <div class="row sticky"><button id="go" class="main">Plan this route</button><button id="close">Close</button></div>
+  </section>
+</aside>
+<main>
+  <div id="map"></div>
+  <div id="basebox"><label>Background <select id="base"></select></label></div>
+  <div id="under" hidden><p id="say"></p><svg id="profile" role="img" aria-label="Height flown and the ground under it, along the route"></svg></div>
+</main>
+<script src="/static/leaflet.js"></script><script src="/static/app.js"></script>
+</body></html>

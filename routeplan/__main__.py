@@ -30,6 +30,7 @@ import numpy as np
 from . import feeds, scan, wires
 from .ground import Ground
 from .page import far, headline, lagging, page, windy
+from .server import layers
 from .plan import CELL, EASED, G, WIND, Limits, Planner, Way, around, summary
 
 
@@ -91,7 +92,8 @@ def waypoints(p: Planner, w: Way) -> str:
     return "QGC WPL 110\n" + "".join(f"{i}\t{int(i == 0)}\t0\t16\t0\t0\t0\t0\t{lat[max(0, i - 1)]:.7f}\t{lng[max(0, i - 1)]:.7f}\t{h:.1f}\t1\n" for i, h in enumerate(z))
 
 
-def main() -> int:
+def parser() -> argparse.ArgumentParser:
+    """Every setting, with its default and what it means. The server's form is made from this (server/app.py)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("places", nargs="*", type=place, metavar="lat,lng", help="start and end")
     ap.add_argument("--check", type=Path, help="a route from before: say what's in its way now, without planning again")
@@ -141,6 +143,20 @@ def main() -> int:
     ap.add_argument("--cell", type=float, default=CELL, help="metres between the places that the search looks at (%(default)g). Bigger is quicker and takes less memory, and misses gaps in steep ground")
     ap.add_argument("--room", type=float, help="kilometres round the two ends to look in (6, or 0.3 of the distance between them if that's more)")
     ap.add_argument("--out", type=Path, default=Path("out/route"))
+    return ap
+
+
+STEPS = ("reading restrictions and power lines", "reading the ground", "searching laser scans for wires round the two ends", "reading laser scans of the area",
+         "finding the way with no rules", "finding the way", "reading laser scans along the way", "searching laser scans for wires along the way", "fitting, judging and writing")
+
+
+def stage(n: int) -> None:
+    """Says on stderr which stage has begun, for whoever is waiting (the server shows it, with a guess at the time left)."""
+    print(f"STEP {n}/{len(STEPS)} {STEPS[n - 1]}", file=sys.stderr, flush=True)
+
+
+def main() -> int:
+    ap = parser()
     known, _ = ap.parse_known_args()
     if known.aircraft:
         try:
@@ -158,6 +174,8 @@ def main() -> int:
     start, end = places[0], places[-1]
     title = a.title or title or f"{start[0]:.3f}, {start[1]:.3f} to {end[0]:.3f}, {end[1]:.3f}"
     box, at, get = around(places, a.room), datetime.now(timezone.utc), feeds.remembering()
+    a.out.mkdir(parents=True, exist_ok=True)
+    stage(1)
     found, missing = feeds.gather(box, get, wires.FEEDS)
     found = wires.joined(found)
     try:
@@ -173,6 +191,7 @@ def main() -> int:
     limits = Limits(lowest=a.lowest, highest=a.highest, clear=a.clear, beside=a.beside, margin=a.margin, wires=a.over_wires, high=a.over_high, arrive=tuple(a.arrive),
                     airspeed=a.airspeed, bank=bank, rate=rate, sink=sink, straight=a.straight, wind=max(0.0, a.wind), lag=max(0.0, a.lag), hang=max(0.0, a.hang), rather=a.rather, delay=max(0.0, a.delay), span=max(0.0, a.longest_span), pole=max(0.0, a.tallest_pole))
     limits = replace(limits, steepest=limits.flyable(0)[0], turn=limits.flyable(limits.wind)[1])  # what it holds in still air, and turns for the wind
+    stage(2)
     p = Planner(box, Ground(box), found, limits, frozenset(a.allow), cell=a.cell)
     scanned = not a.no_scan
 
@@ -186,23 +205,31 @@ def main() -> int:
             missing[what] = f"{type(e).__name__}: {e}"[:200]
 
     if scanned and a.find_wires != "no":
+        stage(3)
         search(p.ends(start, end), "wires on no map round the two ends")
     if scanned:
+        stage(4)
         try:
             p.look()
         except (OSError, ValueError, KeyError) as e:  # the plan goes on, with every line as high as it could be
             missing["laser scans of what stands on the ground"], scanned = f"{type(e).__name__}: {e}"[:200], False
     try:
+        stage(5)
         freely = p.way(start, end, rules=False, second=False)
+        layers.draft(a.out, p, "with no rules", freely)
+        stage(6)
         gentler = not a.short and p.searched.get("eased", 1.0) > EASED  # then there may be a cheaper way, further round: Planner.way
         if a.check:
             way = p.sampled(np.column_stack([*p.flat.to(line[:, 0], line[:, 1]), line[:, 2]]))
         else:
             way = p.way(start, end, second=not a.short) if gentler or p.touches(freely) else freely  # where the cheapest way touches nothing, it's the cheapest with the rules too
+        layers.draft(a.out, p, "before the close look at the laser scans", way)
         if scanned:
             try:
+                stage(7)
                 p.look(way)  # now closely, along the way itself
                 if a.find_wires == "route":
+                    stage(8)
                     search(p.flanks(way), "wires on no map along the route")
                 way = way if a.check else p.refit(way)
             except (OSError, ValueError, KeyError) as e:
@@ -210,6 +237,7 @@ def main() -> int:
     except ValueError as e:
         print(f"{e}. Try a lower --lowest, a higher --highest, a steeper --steepest or a tighter --turn.")
         return 1
+    stage(9)
     rs = p.judge(way, freely, start, end)
     for r in rs:
         if r.found["what"] in ("crossed", "avoided"):
@@ -219,8 +247,8 @@ def main() -> int:
                 pass  # only said beside the list; it opens nothing
     s, L, under = summary(p, way), p.limits, p.under(way)
 
-    a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "index.html").write_text(page(title, p, way, freely, rs, missing, undrawn, at, a.names, planned_for))
+    (a.out / "map.json").write_text(json.dumps(layers.extra(p, way, freely, rs, under, title, a.names, at, missing), separators=(",", ":")))
     if not a.check:
         (a.out / "route.geojson").write_text(json.dumps(geojson(p, way, rs, at, title)))
         (a.out / "route.csv").write_text(table(p, way))

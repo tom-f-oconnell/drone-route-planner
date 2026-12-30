@@ -21,6 +21,7 @@ could as well be the tips of trees in a row. `followed` goes on along the wires 
 
 from __future__ import annotations
 
+import os
 import io
 import json
 import math
@@ -43,7 +44,7 @@ from shapely.geometry import LineString, MultiLineString, Point, box as rectangl
 
 BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
 INDEX = "https://raw.githubusercontent.com/hobuinc/usgs-lidar/master/boundaries/resources.geojson"  # the outline of every scan, as the USGS's own viewer has them
-KEPT = Path(__file__).parent.parent / "out/scan"
+KEPT = Path(os.environ.get("ROUTEPLAN_CACHE", "out")) / "scan"  # what was fetched is kept here: out/ where it is run, unless ROUTEPLAN_CACHE says otherwise
 EARTH = 6378137.0  # the scans are stored in "web Mercator" metres, on a ball of this radius
 GROUND, LOW, HIGH = 2, 7, 18  # the classes that a scan's makers give to the ground, and to points they took for faults: under the ground, and up in the air
 VOXEL = 4.0  # metres between the points asked for

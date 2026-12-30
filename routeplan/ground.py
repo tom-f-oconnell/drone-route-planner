@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import gzip
 import math
 import urllib.request
@@ -11,7 +12,7 @@ import numpy as np
 from scipy.ndimage import map_coordinates
 
 TILES = "https://s3.amazonaws.com/elevation-tiles-prod/skadi"
-KEPT = Path(__file__).parent.parent / "out/ground"
+KEPT = Path(os.environ.get("ROUTEPLAN_CACHE", "out")) / "ground"  # what was fetched is kept here: out/ where it is run, unless ROUTEPLAN_CACHE says otherwise
 
 
 def _tile(lat: int, lng: int) -> np.ndarray:

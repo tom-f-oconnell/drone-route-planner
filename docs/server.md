@@ -30,8 +30,10 @@ scans looked) and `wires.geojson` (every pole and wire). Under "Show on the map"
 | Poles: suspected | Not seen: taken to be where a measured wire ends or bends. Hollow |
 | Wires: on a map | Where a map draws the line. Nobody measured it |
 | Wires: measured | The wire itself, as a scan saw it. Thick |
-| Wires: assumed between poles | Not measured: a straight line between two poles. Dashed |
+| Wires: assumed between poles | Not measured: a straight line between two mapped poles that stand near each other with no line mapped between them. Dashed |
 | Wires: doubtful | A row of points that could be one wire, or treetops. Dotted |
+
+Where a plan has more than 1,500 poles, as one with a town in it has, they are drawn only once the map is zoomed in.
 
 "Where scans were searched for wires" draws the area that was searched. Outside it, a wire on no map can't have been found, so
 its absence from the map says nothing.

@@ -80,7 +80,7 @@ def extra(p, way, freely, rs, under, title: str, names, at, missing: dict) -> di
                        "geometry": None if g.is_empty else mapping(g)})
     out = {
         "title": title, "names": list(names), "checked": at.isoformat(), "headline": headline(rs, missing, s, L.lowest), "box": [w, so, e, n],
-        "summary": {k: s[k] for k in ("km", "lowest", "highest", "over", "under", "climb", "drop", "steepest", "tightest", "starts", "stops", "wind", "level_km", "back_km")},
+        "summary": {k: s[k] for k in ("km", "lowest", "highest", "over", "under", "climb", "drop", "steepest", "tightest", "starts", "stops", "wind", "level_km", "back_km", "by_structures") if k in s},
         "limits": {"lowest": L.lowest, "highest": L.highest, "legal": LEGAL, "clear": L.clear, "beside": L.beside, "wires": L.wires, "high": L.high, "margin": L.margin, "wind": L.wind},
         "route": [[*ll, round(float(z), 1)] for ll, z in zip(_ll(p, way.xyz[:, 0], way.xyz[:, 1]), way.xyz[:, 2])],
         "free": None if p.same(way, freely) else _ll(p, freely.xyz[:, 0], freely.xyz[:, 1]),

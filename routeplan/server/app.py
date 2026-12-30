@@ -48,7 +48,7 @@ GROUPS = {  # where each setting goes on the form. One that is added to the plan
 }
 # seconds that each stage takes, as (at least, and for each kilometre between the two ends), until this server has plans of its own to go by.
 # From a 2 km and a 19 km plan in the San Gabriel Mountains, California, on four cores with their laser scans already fetched. The first plan of a place also has to fetch them
-GUESS = {1: (40, 0.5), 2: (2, 0.1), 3: (65, 0), 4: (5, 2.4), 5: (1, 2.3), 6: (3, 3), 7: (3, 0.6), 8: (10, 14.5), 9: (1, 0.1)}
+GUESS = {1: (40, 0.5), 2: (2, 0.1), 3: (65, 0), 4: (5, 2.4), 5: (1, 2.3), 6: (3, 3), 7: (3, 0.6), 8: (10, 20), 9: (1, 0.1)}
 
 
 def settings() -> list[dict]:

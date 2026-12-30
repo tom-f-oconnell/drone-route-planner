@@ -40,14 +40,16 @@ const WIRES = [
     ['suspected', 'Suspected', 'not seen: taken to be where a measured wire ends or bends', { shape: 'dot', c: SCANC, f: '#fff' }]]],
   ['wire', 'Wires', [['published', 'On a map', 'where a map draws the line: not measured', { shape: 'line', c: MAPC }],
     ['measured', 'Measured', 'the wire itself, as a scan saw it', { shape: 'line', c: SCANC, w: '4px' }],
-    ['assumed', 'Assumed between poles', 'not measured: a straight line between two poles', { shape: 'line', c: SCANC, s: 'dashed' }],
+    ['assumed', 'Assumed between poles', 'not measured: a straight line between two poles that stand near each other with no line mapped between them', { shape: 'line', c: MAPC, s: 'dashed' }],
     ['doubtful', 'Doubtful', 'a row of points that could be one wire, or treetops', { shape: 'line', c: SCANC, s: 'dotted' }]]],
 ];
 const OTHER = [['route', 'Route', '', { shape: 'line', c: '#111', w: '4px' }], ['free', 'With no rules', 'the way it would take if nothing were in the way', { shape: 'line', c: '#111', s: 'dashed', w: '2px' }],
   ['unscanned', 'Where no scan has looked', 'stretches of the route where wires on no map are only bounded, not seen', { shape: 'line', c: '#e6007a', w: '5px' }],
   ['numbers', 'Numbers of the list', '', null], ['searched', 'Where scans were searched for wires', 'outside it, a wire on no map can\'t have been found', { shape: 'area', c: SCANC }]];
 let on = { route: true, free: true, unscanned: true, numbers: true, searched: false, ...kept('routeplan.layers', {}) };
-const isOn = key => on[key] !== false && !(key === 'searched' && on[key] !== true);
+const NEAR = 13, MANY = 1500;  // where a plan has more poles than this, they are drawn only from this zoom in: a town has thousands
+let poles = 0;
+const isOn = key => key === 'near' ? poles <= MANY || map.getZoom() >= NEAR : on[key] !== false && !(key === 'searched' && on[key] !== true);
 
 let layers = [];  // {layer, keys: [...]} : shown while every key is on
 let now = { id: null, plan: null, detail: null }, drawn = L.layerGroup().addTo(map), ends = L.layerGroup().addTo(map), hover = null, picking = null;
@@ -88,13 +90,13 @@ function about(p, s) {
   if (p.volts) lines.push(`${p.volts / 1000} kV`);
   if (p.height_m != null) lines.push(`${high(p.height_m)} tall`);
   if (p.over_ground_m != null) lines.push(`Up to ${high(p.over_ground_m)} over the ground`);
-  return `<b>${esc(p.name || (s.what === 'pole' ? (p.kind === 'tower' ? 'Tower' : 'Pole') : 'Wires'))}</b>${lines.map(esc).join('<br>')}`;
+  return `<b>${esc(p.name || (s.what === 'pole' ? ({ tower: 'Tower', mast: 'Mast' }[p.kind] || 'Pole') : 'Wires'))}</b>${lines.map(esc).join('<br>')}`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function styleOf(s, p) {
   const c = s.source === 'scan' ? SCANC : MAPC;
   if (s.what === 'pole') {
-    const r = p.kind === 'tower' ? 5.5 : 4;
+    const r = p.kind === 'pole' ? 4 : 5.5;
     return { radius: r, color: s.status === 'confirmed' ? '#111' : s.status === 'suspected' ? c : '#fff', weight: s.status === 'suspected' ? 2.5 : s.status === 'confirmed' ? 2 : 1, fillColor: s.status === 'suspected' ? '#fff' : c, fillOpacity: s.status === 'suspected' ? 0.85 : 1 };
   }
   const big = p.kind === 'power-high';
@@ -112,14 +114,15 @@ function drawWires(fc) {
   for (const key in groups) {
     const { s, fs } = groups[key];
     const layer = L.geoJSON(fs, { style: f => styleOf(s, f.properties), pointToLayer: (f, ll) => L.circleMarker(ll, styleOf(s, f.properties)), onEachFeature: (f, l) => l.bindPopup(() => about(f.properties, s) + above(l)) });
-    add(layer, `source:${s.source}`, `${s.what}:${s.status}`);
+    add(layer, `source:${s.source}`, `${s.what}:${s.status}`, ...(s.what === 'pole' || s.status === 'assumed' ? ['near'] : []));
+    if (s.what === 'pole') poles += fs.length;
   }
   return counts;
 }
 const above = l => { const c = l.getLatLng ? l.getLatLng() : l.getBounds().getCenter(); return `<br><a href="https://www.google.com/maps/@?api=1&map_action=map&center=${c.lat.toFixed(5)},${c.lng.toFixed(5)}&zoom=19&basemap=satellite" target="_blank" rel="noopener">See it from above</a>`; };
 
 // ---- one plan
-function clear() { layers = []; drawn.clearLayers(); ends.clearLayers(); hover = null; $('under').hidden = true; }
+function clear() { poles = 0; layers = []; drawn.clearLayers(); ends.clearLayers(); hover = null; $('under').hidden = true; }
 function endMarks(start, end, names) {
   ends.clearLayers();
   [[start, names?.[0] || 'Start'], [end, names?.[1] || 'End']].forEach(([at, name]) => {
@@ -174,6 +177,7 @@ function drawPlan(id, plan, wires) {
   $('sub').textContent = `${plan.title}. ${s.km.toFixed(1)} km (${(s.km / 1.609344).toFixed(1)} mi), ${Math.round(s.lowest)} to ${Math.round(s.highest)} m (${Math.round(s.lowest / FT)} to ${Math.round(s.highest / FT)} ft) above the ground, ${Math.round(s.climb).toLocaleString()} m of climb. Restrictions read ${new Date(plan.checked).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`;
   const warn = Object.entries(plan.missing || {}).map(([k, v]) => `Not checked: ${k} (${v})`);
   if (s.over > 0) warn.push(`${far(s.over)} of the route is over 400 ft above the ground.`);
+  if (s.by_structures > 0) warn.push(`${far(s.by_structures)} more is over 400 ft but within the room that the law gives over a pole, tower or mast (14 CFR 107.51(b)).`);
   if (s.under > 0) warn.push(`${far(s.under)} of the route is under the ${Math.round(plan.limits.lowest)} m asked for.`);
   if (fc.partial) warn.push('This plan has no file of poles and wires (wires.geojson), so only the power lines and tall things on its list are drawn.');
   $('warnings').replaceChildren(...warn.map(t => el('li', { textContent: t })));
@@ -188,6 +192,7 @@ function drawPlan(id, plan, wires) {
   if (used.length) t.append(el('h3', { textContent: 'Airspace and land' }), ...used.map(g => toggle(`group:${g}`, groups[g].name, '', { shape: 'area', c: groups[g].colour }, counts[g])));
   for (const [what, title, rows] of WIRES) {
     t.append(el('h3', { textContent: what === 'source' ? 'Poles and wires, by where they are known from' : title }));
+    if (what === 'pole' && poles > MANY) t.append(el('p', { className: 'soft', id: 'zoomin', textContent: `${poles.toLocaleString()} poles: zoom in to see them, and the wires assumed between them.`, hidden: isOn('near') }));
     for (const [key, label, note, sw] of rows) {
       const shape = what === 'pole' && key ? { ...sw, shape: 'dot' } : sw;
       t.append(toggle(`${what}:${key}`, label, note, shape, wcounts[`${what}:${key}`] || 0));
@@ -260,6 +265,7 @@ function profile(plan) {
   svg.onpointerleave = () => { svg.querySelector('.hair').removeAttribute('d'); hover.remove(); $('say').textContent = was; };
 }
 const nearest = (arr, v) => { let i = 0, j = arr.length - 1; while (j - i > 1) { const m = (i + j) >> 1; arr[m] < v ? i = m : j = m; } return v - arr[i] < arr[j] - v ? i : j; };
+map.on('zoomend', () => { sync(); const z = $('zoomin'); if (z) z.hidden = isOn('near'); });
 window.addEventListener('resize', () => { if (now.plan) profile(now.plan); });
 $('over').onchange = () => { keep('routeplan.profile', $('over').value); if (now.plan) profile(now.plan); };
 

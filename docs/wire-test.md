@@ -26,7 +26,7 @@ finder reads a scan (about 1.6 m apart), which is well under the scan's full den
   put a rate on, and the one missed may be among trees, or drawn in the wrong place on the map.
 - **Under 4 points to the square metre it is a coin toss**, which is why it stands down there. With the limit off it also reported 0.3 to
   3.4 km of "sure" wires per square that no map has, most of which can't be real.
-- **Half the places tried have no usable scan**: five too sparse and two with none, of fourteen where a scan was asked for.
+- **Half the places tried have no usable scan**: six too sparse and three with none, of the eighteen places where a scan was asked for (wilderness squares included).
   The worked example in California is the good case, not the usual one.
 
 ## Where there should be nothing: what does it report?
